@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E-bike ride log</title>
+<meta name="claude:search" content="A phone-friendly e-bike ride viewer. Import the bike's ride log plus GPX, FIT or TCX files to see each ride's route on a map, heart rate, speed, power, cadence, time in each gear and assist mode, battery use and hard efforts. Make a share card image of a ride to send to friends. Similar to a cycling activity app or ride tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff5a1f">
+<script>window.__PWA=true</script><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101318);--ink:light-dark(#15181d,#eef0f3);--soft:light-dark(#5d6470,#a3abb7);
+--line:light-dark(#e6e8ec,#262b33);--panel:light-dark(#f4f5f7,#181c23);--acc:#ff5a1f;--acc-ink:#ffffff;--sup:light-dark(#0f6f7c,#4cc3cf);
+--eco:#14a39a;--trail:#f29d12;--turbo:#e5243b;--auto:#5a5fd8;--off:#9aa1ab;
+--hd:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--tx:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--tx);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,label.btn,select{font:500 15px/1 var(--tx);color:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{background:var(--acc);color:var(--acc-ink);padding-top:env(safe-area-inset-top,0px);position:sticky;top:0;z-index:1000}
+header.top .wrap{display:flex;align-items:center;gap:8px;min-height:56px}
+header.top h1{font:700 26px/1 var(--hd);margin:0;flex:1;letter-spacing:.2px}
+header.top h1 a{color:inherit;text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:0;background:var(--panel);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+header .btn{background:rgba(255,255,255,.18);color:#fff}
+header .btn.solid{background:#fff;color:#c43a08;font-weight:600}
+.btn.pri{background:var(--acc);color:#fff;font-weight:600}
+.btn svg{width:18px;height:18px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.hero{background:var(--acc);color:#fff;padding:14px 0 70px}.hero.eff{padding-bottom:28px}
+.hero .when{font:500 15px/1.3 var(--tx);opacity:.92;margin:0 0 4px}
+.hero h2{font:700 clamp(32px,7vw,48px)/1.05 var(--hd);margin:0 0 14px}
+.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 16px}
+.big div{display:flex;flex-direction:column}
+.big b{font:600 clamp(28px,6.5vw,44px)/1 var(--hd)}
+.big b small{font-size:.5em;font-weight:500;margin-left:3px}
+.big span{font-size:13px;opacity:.9}
+@media(max-width:520px){.big{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mapcard{margin-top:-56px;position:relative;border-radius:16px;overflow:hidden;background:var(--panel);box-shadow:0 6px 24px rgba(0,0,0,.14);height:clamp(260px,52vh,460px)}
+#map{position:absolute;inset:0;background:light-dark(#e9ecef,#1b2028);background-image:linear-gradient(light-dark(#dde1e6,#232932) 1px,transparent 1px),linear-gradient(90deg,light-dark(#dde1e6,#232932) 1px,transparent 1px);background-size:40px 40px}
+.nomap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:24px;color:var(--soft)}
+.nomap p{margin:0;max-width:34ch}
+.leaflet-container{font:13px var(--tx)}
+.legend{position:absolute;left:10px;bottom:10px;z-index:500;background:var(--bg);border-radius:10px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:flex;gap:8px;align-items:center}
+.legend i{display:inline-block;width:64px;height:8px;border-radius:4px}
+section{padding:22px 0 6px}
+section h3{font:600 24px/1.1 var(--hd);margin:0 0 4px}
+section .sub{color:var(--soft);margin:0 0 14px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel);border-radius:12px;padding:12px 14px}
+.stat span{display:block;font-size:13px;color:var(--soft)}
+.stat b{font:600 30px/1.05 var(--hd)}
+.stat b small{font-size:.55em;font-weight:500;margin-left:3px;color:var(--soft)}
+.stat em{display:block;font-style:normal;font-size:13px;color:var(--soft)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr);gap:0}}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font:500 14px var(--tx);color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chart{position:relative;margin-top:8px}
+.chart svg{display:block;width:100%;height:200px;touch-action:pan-y}
+.readout{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--soft);min-height:22px}
+.readout b{color:var(--ink);font-weight:600}
+.stackbar{display:flex;height:28px;border-radius:8px;overflow:hidden;background:var(--panel)}
+.stackbar div{height:100%}
+.rows{display:grid;gap:8px;margin-top:12px}
+.row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5.5em;align-items:center;gap:10px;font-size:15px}
+.row .bar{height:14px;border-radius:7px;background:var(--panel);overflow:hidden}
+.row .bar i{display:block;height:100%;border-radius:7px}
+.row .v{text-align:right;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.gears{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:170px;margin-top:6px}
+.gears div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;color:var(--soft)}
+.gears i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--sup);min-height:2px}
+.gears i.top{background:var(--acc)}
+.gears b{font-weight:500;margin-top:4px;color:var(--ink);font-size:13px}
+.gears small{font-size:12px;margin-bottom:3px;white-space:nowrap}
+.tl{position:relative;height:46px;background:var(--panel);border-radius:10px;margin-top:6px}
+.tl i{position:absolute;bottom:6px;width:6px;margin-left:-3px;border-radius:3px;background:var(--acc)}
+.tl span{position:absolute;bottom:-20px;font-size:12px;color:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:30px}
+th{font-weight:500;color:var(--soft);text-align:left;font-size:13px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+td{padding:8px 8px 8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.list{display:grid;gap:10px;padding:16px 0 40px}
+.day{font:600 20px/1 var(--hd);margin:18px 0 2px;color:var(--soft)}
+.ride{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:14px 16px;border-radius:14px;background:var(--panel);color:inherit;text-decoration:none}
+.ride h4{margin:0;font:600 22px/1.1 var(--hd)}
+.ride p{margin:0;color:var(--soft);font-size:14px}
+.ride .d{font:600 30px/1 var(--hd);text-align:right}
+.ride .d small{font-size:.5em;font-weight:500;color:var(--soft);margin-left:2px}
+.ride .stackbar{grid-column:1/-1;height:8px;border-radius:4px}
+.ride .tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--bg);color:var(--soft)}
+.listhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:18px}
+.listhead h2{font:700 34px/1.05 var(--hd);margin:0}
+.toggle{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--soft)}
+.toggle input{width:20px;height:20px;accent-color:var(--acc)}
+.week{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+@media(max-width:520px){.week{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.note{font-size:13px;color:var(--soft);margin:10px 0 0}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;z-index:3000;max-width:90vw;display:none}
+.sheet{position:fixed;inset:0;z-index:2500;background:rgba(10,12,16,.6);display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet .in{background:var(--bg);width:min(560px,100%);max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.sheet img{display:block;width:100%;max-width:420px;margin:0 auto;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.2);-webkit-touch-callout:default}
+.sheet .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.sheet h3{font:600 24px var(--hd);margin:0 0 10px}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.empty{text-align:center;padding:60px 16px;color:var(--soft)}
+.empty h2{color:var(--ink);font:700 34px/1.05 var(--hd);margin:0 0 10px}
+.back{color:#fff;text-decoration:none;font-size:15px;display:inline-flex;align-items:center;min-height:40px;gap:4px;opacity:.95}
+
+.vs{display:flex;height:44px;border-radius:12px;overflow:hidden;margin:10px 0 6px;background:rgba(255,255,255,.25)}
+.vs div{display:flex;align-items:center;padding:0 12px;font:600 18px var(--hd);color:#fff;white-space:nowrap;overflow:hidden}
+.vs .me{background:#15181d}.vs .mo{background:rgba(255,255,255,.28)}
+.hero select{min-height:44px;border-radius:22px;border:0;padding:0 14px;background:rgba(255,255,255,.18);color:#fff;font-size:16px;max-width:100%}
+.hero select option{color:#15181d}
+.cmp{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:4px 10px;align-items:center;font-size:14px}
+.cmp .b{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--panel)}
+.cmp .b i{display:block;height:100%}
+.cmp .v{text-align:right;font-variant-numeric:tabular-nums}
+.cmp a{color:inherit}
+.gauge{height:18px;border-radius:9px;background:var(--panel);position:relative;margin:8px 0 22px}
+.gauge i{position:absolute;top:0;bottom:0;left:0;border-radius:9px;background:var(--sup)}
+.gauge b{position:absolute;top:-4px;width:4px;height:26px;margin-left:-2px;background:var(--acc);border-radius:2px}
+.gauge span{position:absolute;top:24px;font-size:12px;color:var(--soft);transform:translateX(-50%);white-space:nowrap}
+.seglink{display:inline-flex;align-items:center;min-height:44px;color:var(--sup);font-weight:600}
+@media(prefers-reduced-motion:no-preference){.ride{transition:transform .12s}.ride:active{transform:scale(.99)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1><a href="#rides">Ride log</a></h1>
+  <button class="btn" id="units" type="button" aria-label="Switch units">mi</button>
+  <label class="btn solid" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Import</label>
+  <input type="file" id="file" multiple accept=".txt,.json,.log,.gpx,.fit,.tcx,application/octet-stream,application/gpx+xml,text/plain,application/json">
+</div></header>
+<main id="view"><div class="empty"><h2>Loading rides</h2></div></main>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shh"><div class="in">
+  <h3 id="shh">Share this ride</h3>
+  <div class="seg" id="cardkind"></div>
+  <img id="shimg" alt="Ride share card">
+  <p class="note" id="shnote" style="text-align:center">Press and hold the image to save or share it.</p>
+  <div class="acts"><button class="btn pri" id="shgo" type="button">Share</button><button class="btn" id="shsave" type="button">Save image</button><button class="btn" id="shclose" type="button">Close</button></div>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>(function(G){
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+// Bike clock writes UTC date with hour+8 and no day rollover: "2026-12-15-30:51:5" = 2026-12-15 22:51:05 UTC
+function avTime(s){
+  const m=/^(\d+)-(\d+)-(\d+)-(\d+):(\d+):(\d+)$/.exec(s||'');
+  if(!m)return null;
+  const [_,y,mo,d,h,mi,se]=m.map(Number);
+  if(y<2000)return null;
+  return Date.UTC(y,mo-1,d,h-8,mi,se);
+}
+function parseAvinoxLog(text){
+  const byT=new Map(), efforts=[], modes=[];
+  let product='';
+  for(const line of text.split(/\r?\n/)){
+    const l=line.trim(); if(!l||l[0]!=='{')continue;
+    let o; try{o=JSON.parse(l)}catch(e){continue}
+    if(o.general_msg){product=o.general_msg.Product_type||product;continue}
+    const t=avTime(o.time_now); if(t==null)continue;
+    const e=o.event_id;
+    if(e==='intense_riding_param'){
+      // comes in two lines sharing time_now
+      let last=efforts[efforts.length-1];
+      if(!last||last.t!==t){last={t};efforts.push(last)}
+      for(const k in o)if(k!=='event_id'&&k!=='time_now')last[k]=num(o[k]);
+      continue;
+    }
+    if(e==='ass_mode_para'){ if(o.mode!==undefined)modes.push({t,mode:o.mode||'off'}); continue }
+    let g=byT.get(t); if(!g){g={};byT.set(t,g)}
+    const b=g[e]||(g[e]={});
+    for(const k in o)if(k!=='event_id'&&k!=='time_now')b[k]=o[k];
+  }
+  // group: single_power/battery_usage are logged 1s after single_ride
+  const times=[...byT.keys()].sort((a,b)=>a-b);
+  const rides=[];
+  for(const t of times){
+    const g=byT.get(t); if(!g.single_ride)continue;
+    let nx={};for(let k=1;k<=8;k++){const q=byT.get(t+k*1000);if(q&&!q.single_ride&&(q.single_power||q.battery_usage)){nx=q;break}} const sr=g.single_ride;
+    const sp=g.single_power||nx.single_power||{}, bu=g.battery_usage||nx.battery_usage||{};
+    const moving=num(sr.duration), elapsed=Math.max(moving,num(sp.duration));
+    const gs=g.gear_shift||{}, am=g.assist_mode_usage||{}, mt=g.motor_torque||{}, rp=g.ride_power||{}, bm=g.boost_mode||{};
+    const r={
+      id:'av-'+t, src:'bike', end:t, start:t-elapsed*1000,
+      distKm:num(sr.distance), moving, elapsed, avgKmh:num(sr.avg_speed),
+      climbM:num(sr.elev_gain), startElevM:num(sr.elev_start), battUsedField:num(sr.battery),
+      cad:{avg:num((g.rider_cadence||{}).average),max:num((g.rider_cadence||{}).max)},
+      torque:{avg:num((g.rider_torque||{}).average),max:num((g.rider_torque||{}).max)},
+      hr:{avg:num((g.rider_heart_rate||{}).average),max:num((g.rider_heart_rate||{}).max)},
+      gears:Array.from({length:12},(_,i)=>num(gs['gear_shift_'+(i+1)])),
+      modes:{eco:num(am.eco_duration),trail:num(am.trail_duration),turbo:num(am.turbo_duration),auto:num(am.auto_duration)},
+      modeChanges:num(am.change_number),
+      motorTorque:['torque_less_50','torque_50','torque_60','torque_70','torque_80','torque_90','torque_100','torque_110'].map(k=>num(mt[k])),
+      motorPower:['power_less_500','power_500','power_600','power_700','power_800','power_900'].map(k=>num(rp[k])),
+      boost:{secs:num(bm.boost_duration),n100:num(bm.boost_100),n110:num(bm.boost_110)},
+      batt:{start:bu.start_battery!=null?num(bu.start_battery):null,end:bu.end_battery!=null?num(bu.end_battery):null,
+        tStart:bu.start_temperture!=null?num(bu.start_temperture):null,tEnd:bu.end_temperture!=null?num(bu.end_temperture):null,tMax:bu.max_temperture!=null?num(bu.max_temperture):null},
+      product
+    };
+    rides.push(r);
+  }
+  // attach efforts and mode-setting events inside each ride window
+  for(let i=0;i<rides.length;i++){
+    const r=rides[i], lo=Math.max(r.start-120000,i?rides[i-1].end+2000:-Infinity);
+    r.efforts=efforts.filter(e=>e.t>=lo&&e.t<=r.end+1000).map(e=>({t:e.t,secs:e.duration||0,w:e.avg_power||0,nm:e.avg_torque||0,climb:e.elev_climb||0,kmh:e.avg_speed||0}));
+    r.modeEvents=modes.filter(m=>m.t>=lo&&m.t<=r.end+1000);
+  }
+  return rides;
+}
+// ---------- tracks ----------
+function finishTrack(pts,name){
+  pts=pts.filter(p=>isFinite(p.lat)&&isFinite(p.lon)&&!(p.lat===0&&p.lon===0)||p.t);
+  if(!pts.length)return null;
+  // cumulative distance + speed if missing
+  let d=0;
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i];
+    if(i&&isFinite(p.lat)&&isFinite(pts[i-1].lat)){d+=hav(pts[i-1],p)}
+    if(p.dist==null)p.dist=d;
+  }
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i]; if(p.kmh!=null)continue;
+    const a=pts[Math.max(0,i-3)], b=pts[Math.min(pts.length-1,i+3)];
+    p.kmh=(b.t&&a.t&&b.t>a.t)?(b.dist-a.dist)/((b.t-a.t)/1000)*3.6:null;
+  }
+  return {name:name||'',pts,start:pts[0].t||null,end:pts[pts.length-1].t||null};
+}
+function hav(a,b){const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)))}
+function tag(s,n){const m=new RegExp('<(?:\\w+:)?'+n+'\\b[^>]*>([^<]*)<','i').exec(s);return m?m[1].trim():null}
+function parseGPX(text){
+  const pts=[]; const re=/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>|<trkpt\b([^>]*)\/>/gi; let m;
+  while((m=re.exec(text))){
+    const at=m[1]||m[3]||'', body=m[2]||'';
+    const lat=parseFloat((/lat\s*=\s*["']([^"']+)/.exec(at)||[])[1]), lon=parseFloat((/lon\s*=\s*["']([^"']+)/.exec(at)||[])[1]);
+    const t=tag(body,'time'), p={lat,lon,t:t?Date.parse(t):null};
+    const ele=tag(body,'ele'); if(ele!=null)p.ele=parseFloat(ele);
+    const hr=tag(body,'hr')||tag(body,'heartrate'); if(hr!=null)p.hr=parseFloat(hr);
+    const cad=tag(body,'cad')||tag(body,'cadence'); if(cad!=null)p.cad=parseFloat(cad);
+    const pw=tag(body,'power')||tag(body,'PowerInWatts'); if(pw!=null)p.pw=parseFloat(pw);
+    pts.push(p);
+  }
+  return finishTrack(pts,tag(text,'name'));
+}
+function parseTCX(text){
+  const pts=[]; const re=/<Trackpoint>([\s\S]*?)<\/Trackpoint>/gi; let m;
+  while((m=re.exec(text))){
+    const b=m[1], t=tag(b,'Time');
+    const p={lat:parseFloat(tag(b,'LatitudeDegrees')),lon:parseFloat(tag(b,'LongitudeDegrees')),t:t?Date.parse(t):null};
+    const ele=tag(b,'AltitudeMeters'); if(ele!=null)p.ele=parseFloat(ele);
+    const hr=(/<HeartRateBpm>[\s\S]*?<Value>([^<]+)/i.exec(b)||[])[1]; if(hr)p.hr=parseFloat(hr);
+    const cad=tag(b,'Cadence'); if(cad!=null)p.cad=parseFloat(cad);
+    const pw=tag(b,'Watts'); if(pw!=null)p.pw=parseFloat(pw);
+    const d=tag(b,'DistanceMeters'); if(d!=null)p.dist=parseFloat(d);
+    if(isFinite(p.lat))pts.push(p);
+  }
+  return finishTrack(pts,tag(text,'Id'));
+}
+function parseFIT(buf){
+  const dv=new DataView(buf.buffer||buf, buf.byteOffset||0, buf.byteLength);
+  const hs=dv.getUint8(0); if(String.fromCharCode(dv.getUint8(8),dv.getUint8(9),dv.getUint8(10),dv.getUint8(11))!=='.FIT')throw new Error('Not a FIT file');
+  const dataSize=dv.getUint32(4,true); let i=hs; const end=Math.min(hs+dataSize,dv.byteLength);
+  const defs={}, recs=[], gearEv=[]; let lastTs=0;
+  const SC=180/2**31, FIT_EPOCH=631065600000;
+  function rd(off,size,base,le){
+    const bt=base&0x1f;
+    switch(bt){
+      case 0:case 2:case 10:case 13: return size===1?dv.getUint8(off):null;
+      case 1: return dv.getInt8(off);
+      case 3: return dv.getInt16(off,le); case 4: case 11: return dv.getUint16(off,le);
+      case 5: return dv.getInt32(off,le); case 6: case 12: return dv.getUint32(off,le);
+      case 8: return dv.getFloat32(off,le);
+      default: return null;
+    }
+  }
+  const INV={1:0x7f,2:0xff,3:0x7fff,4:0xffff,5:0x7fffffff,6:0xffffffff,10:0,11:0,12:0,13:0xff,0:0xff};
+  while(i<end){
+    const h=dv.getUint8(i++);
+    if(h&0x80){ // compressed timestamp
+      const lt=(h>>5)&3, off=h&0x1f, d=defs[lt]; if(!d)break;
+      let ts=(lastTs&~0x1f)+off; if(off<(lastTs&0x1f))ts+=0x20; lastTs=ts;
+      const v=readMsg(d,i); i+=d.size; handle(d.gnum,v,ts); continue;
+    }
+    const lt=h&0x0f;
+    if(h&0x40){ // definition
+      const le=dv.getUint8(i+1)===0, gnum=dv.getUint16(i+2,!le?false:true), nf=dv.getUint8(i+4); i+=5;
+      const fields=[]; let size=0;
+      for(let k=0;k<nf;k++){const f={num:dv.getUint8(i),size:dv.getUint8(i+1),base:dv.getUint8(i+2),off:size};fields.push(f);size+=f.size;i+=3}
+      if(h&0x20){const nd=dv.getUint8(i++);for(let k=0;k<nd;k++){size+=dv.getUint8(i+1);i+=3}}
+      defs[lt]={gnum,le,fields,size};
+    }else{
+      const d=defs[lt]; if(!d)break; const v=readMsg(d,i); i+=d.size;
+      if(v[253]!=null)lastTs=v[253]; handle(d.gnum,v,v[253]);
+    }
+  }
+  function readMsg(d,at){
+    const v={};
+    for(const f of d.fields){
+      const bt=f.base&0x1f, unit={0:1,1:1,2:1,3:2,4:2,5:4,6:4,8:4,10:1,11:2,12:4,13:1}[bt]||f.size;
+      if(f.size!==unit)continue; // skip arrays/strings
+      const x=rd(at+f.off,f.size,f.base,d.le); if(x==null)continue;
+      if(INV[bt]!==undefined&&x===INV[bt]&&bt!==10&&bt!==11&&bt!==12)continue;
+      v[f.num]=x;
+    }
+    return v;
+  }
+  function handle(g,v,ts){
+    if(g===20){
+      const p={t:ts!=null?FIT_EPOCH+ts*1000:null};
+      if(v[0]!=null&&v[1]!=null){p.lat=v[0]*SC;p.lon=v[1]*SC}
+      const alt=v[78]!=null?v[78]:v[2]; if(alt!=null)p.ele=alt/5-500;
+      const sp=v[73]!=null?v[73]:v[6]; if(sp!=null)p.kmh=sp/1000*3.6;
+      if(v[5]!=null)p.dist=v[5]/100;
+      if(v[3]!=null)p.hr=v[3]; if(v[4]!=null)p.cad=v[4]; if(v[7]!=null)p.pw=v[7];
+      if(v[13]!=null)p.temp=v[13];
+      if(v[120]!=null)p.batt=v[120]; if(v[121]!=null)p.assist=v[121]; if(v[122]!=null)p.assistPct=v[122];
+      if(v[82]!=null)p.motorW=v[82];
+      recs.push(p);
+    }else if(g===21&&(v[0]===42||v[0]===43)&&ts!=null){
+      const data=v[3]; let rg=v[11]; if(rg==null&&data!=null)rg=data&0xff;
+      if(rg!=null)gearEv.push({t:FIT_EPOCH+ts*1000,rear:rg});
+    }
+  }
+  const tr=finishTrack(recs.filter(p=>p.t),'');
+  if(tr&&gearEv.length){let j=0,cur=null;for(const p of tr.pts){while(j<gearEv.length&&gearEv[j].t<=p.t)cur=gearEv[j++].rear;if(cur!=null)p.gear=cur}}
+  return tr;
+}
+
+// ---------- Avinox ride_rec_*.proto (per-second records) ----------
+// layout worked out from the files: "eb 02" + u16 length + protobuf message, one per second
+const RR_MODES={0:'off',1:'eco',2:'trail',3:'turbo',4:'auto',5:'boost',20:'walk'};
+function parseRideRec(buf){
+  const b=buf instanceof Uint8Array?buf:new Uint8Array(buf);
+  if(!(b[0]===0xa5&&b[1]===0xa5&&b[2]===0xa5&&b[3]===0xa5))throw new Error('Not a ride_rec file');
+  const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  const pts=[]; let i=0x40;
+  function vint(){let r=0,m=1,c;do{c=b[i++];r+=(c&0x7f)*m;m*=128}while(c&0x80&&i<b.length);return r}
+  while(i<b.length-4){
+    if(!(b[i]===0xeb&&b[i+1]===0x02)){i++;continue}
+    const L=dv.getUint16(i+2,true), end=i+4+L; if(end>b.length)break;
+    const save=i; i+=4; const f={}; let ok=true;
+    try{
+      while(i<end){
+        const k=vint(), fn=Math.floor(k/8), w=k&7;
+        if(w===0){let v=vint();if(v>2**53)v=v-2**64;f[fn]=v}
+        else if(w===1){f[fn]=dv.getFloat64(i,true);i+=8}
+        else if(w===5){f[fn]=dv.getFloat32(i,true);i+=4}
+        else if(w===2){const l=vint();i+=l}
+        else{ok=false;break}
+      }
+    }catch(e){ok=false}
+    if(!ok||i!==end||!f[72]){i=save+1;continue}
+    i=end;
+    const g=k=>f[k]||0;
+    const p={t:f[72]*1000,kmh:g(7)/100,cad:g(9)/100,motorNm:g(10)/100,nm:g(11)/100,pw:g(13)/100,motorW:g(14)/100,
+      gear:f[22]||null,dist:g(23),mode:RR_MODES[g(8)]||'other',batt:f[71]??null};
+    if(f[31]&&f[32]){p.lat=f[31];p.lon=f[32]}
+    if(f[42])p.ele=44330*(1-Math.pow(f[42]/10/1013.25,0.1903));
+    if(f[51])p.hr=f[51];
+    pts.push(p);
+  }
+  if(!pts.length)return null;
+  pts.sort((a,c)=>a.t-c.t);
+  // drop GPS jumps (stale first fixes): walk back from the end, discard points that imply > 30 m/s
+  {let prev=null;for(let k=pts.length-1;k>=0;k--){const p=pts[k];if(p.lat==null)continue;if(prev&&hav(p,prev)>Math.max(60,30*Math.abs(prev.t-p.t)/1000)){delete p.lat;delete p.lon;continue}prev=p}}
+  // smooth barometric elevation (pressure steps are ~1 m)
+  const e=pts.map(p=>p.ele);for(let k=0;k<pts.length;k++){let s=0,n=0;for(let j=Math.max(0,k-7);j<=Math.min(pts.length-1,k+7);j++)if(e[j]!=null){s+=e[j];n++}if(n)pts[k].ele=s/n}
+  // summary from full-resolution data
+  const roll=(key,win)=>{let best=0,s=0;for(let k=0;k<pts.length;k++){s+=pts[k][key]||0;if(k>=win)s-=pts[k-win][key]||0;if(k>=win-1)best=Math.max(best,s/win)}return best};
+  const n=pts.length, sum=k=>pts.reduce((a,p)=>a+(p[k]||0),0);
+  const pedaling=pts.filter(p=>p.cad>0);
+  const modeSecs={};for(const p of pts)modeSecs[p.mode]=(modeSecs[p.mode]||0)+1;
+  const hrs=pts.filter(p=>p.hr).map(p=>p.hr);
+  const sum2={secs:n,riderAvgW:sum('pw')/n,motorAvgW:sum('motorW')/n,riderWh:sum('pw')/3600,motorWh:sum('motorW')/3600,
+    riderPeak1:roll('pw',1),riderPeak5:roll('pw',5),riderPeak60:roll('pw',60),riderPeak300:roll('pw',300),motorPeak1:roll('motorW',1),motorPeak5:roll('motorW',5),
+    cadPedaling:pedaling.length?pedaling.reduce((a,p)=>a+p.cad,0)/pedaling.length:0,pedalingSecs:pedaling.length,
+    hrAvg:hrs.length?hrs.reduce((a,b)=>a+b,0)/hrs.length:0,hrMax:hrs.length?Math.max(...hrs):0,modeSecs};
+  const tr=finishTrack(pts,'');
+  tr.summary=sum2;
+  return tr;
+}
+function downsample(tr,max){
+  if(!tr||tr.pts.length<=max)return tr;
+  const step=tr.pts.length/max, out=[];
+  for(let k=0;k<max;k++)out.push(tr.pts[Math.floor(k*step)]);
+  out.push(tr.pts[tr.pts.length-1]);
+  return {...tr,pts:out};
+}
+G.RideParse={parseRideRec,parseAvinoxLog,parseGPX,parseTCX,parseFIT,downsample,avTime};
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const SEED=/*SEED*/null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MODES=[['eco','Eco','--eco'],['trail','Trail','--trail'],['turbo','Turbo','--turbo'],['auto','Auto','--auto']];
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let units=(()=>{try{return localStorage.getItem('units')||'mi'}catch(e){return 'mi'}})();
+const U={
+  d:km=>units==='mi'?km*0.621371:km, dl:()=>units==='mi'?'mi':'km',
+  s:kmh=>units==='mi'?kmh*0.621371:kmh, sl:()=>units==='mi'?'mph':'km/h',
+  e:m=>units==='mi'?m*3.28084:m, el:()=>units==='mi'?'ft':'m',
+  t:c=>units==='mi'?c*9/5+32:c, tl:()=>units==='mi'?'°F':'°C'
+};
+const f1=n=>(Math.round(n*10)/10).toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1});
+const f0=n=>Math.round(n).toLocaleString();
+const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}:${String(m).padStart(2,'0')}`:`${m}:${String(s%60).padStart(2,'0')}`};
+const durL=s=>{s=Math.round(s);if(s<60)return `${s} s`;const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`};
+const dayName=t=>new Date(t).toLocaleDateString(undefined,{weekday:'long'});
+const dateL=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:new Date(t).getFullYear()!==new Date().getFullYear()?'numeric':undefined});
+const timeL=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const part=t=>{const h=new Date(t).getHours();return h<5?'night':h<12?'morning':h<17?'afternoon':h<21?'evening':'night'};
+const title=r=>r.name||`${dayName(r.start)} ${part(r.start)} ride`;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3200)}
+
+// ---------- storage ----------
+const DB={db:null,
+  open(){return new Promise(res=>{try{const q=indexedDB.open('ebike-ride-log',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{this.db=q.result;res()};q.onerror=()=>res()}catch(e){res()}})},
+  get(k){return new Promise(res=>{if(!this.db)return res(undefined);try{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined)}catch(e){res(undefined)}})},
+  set(k,v){return new Promise(res=>{if(!this.db)return res();try{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=res;tx.onerror=res}catch(e){res()}})}
+};
+let rides=[], tracks={};
+async function load(){
+  await DB.open();
+  rides=(await DB.get('rides'))||[]; tracks=(await DB.get('tracks'))||{};
+  if(SEED&&SEED.rides){const have=new Set(rides.map(r=>r.id));for(const r of SEED.rides)if(!have.has(r.id))rides.push(r)}
+  if(SEED&&SEED.tracks)for(const t of SEED.tracks)if(!tracks[t.id])tracks[t.id]=t;
+  if(SEED&&SEED.tracksFile){
+    try{const res=await fetch(SEED.tracksFile);if(res.ok){for(const c of await res.json()){if(!tracks[c.id]){const tr=expandCols(c);tr.seeded=true;tracks[c.id]=tr;standalone(tr)}}}}catch(e){console.warn('tracks',e)}
+  }
+  sortRides();
+}
+const MODEIDX=['off','eco','trail','turbo','auto','boost','walk','other'];
+function expandCols(c){const C=c.cols,pts=C.t.map((t,i)=>{const p={t:c.start+t*1000,kmh:C.kmh[i],cad:C.cad[i],pw:C.pw[i],motorW:C.motorW[i],gear:C.gear[i],mode:MODEIDX[C.mode[i]]||'other',batt:C.batt[i],dist:C.dist[i]};if(C.lat[i]!=null){p.lat=C.lat[i];p.lon=C.lon[i]}if(C.ele[i]!=null)p.ele=C.ele[i];if(C.hr[i]!=null)p.hr=C.hr[i];return p});return {id:c.id,file:c.file,start:c.start,end:c.end,summary:c.summary,pts}}
+const save=()=>{const own={};for(const k in tracks)if(!tracks[k].seeded)own[k]=tracks[k];return Promise.all([DB.set('rides',rides),DB.set('tracks',own)])};
+const sortRides=()=>rides.sort((a,b)=>b.start-a.start);
+
+// ---------- import ----------
+$('#file').addEventListener('change',async e=>{
+  const files=[...e.target.files]; e.target.value=''; if(!files.length)return;
+  let nr=0,nt=0,bad=[];
+  for(const f of files){
+    try{
+      const buf=new Uint8Array(await f.arrayBuffer());
+      const head=new TextDecoder().decode(buf.slice(0,400));
+      if(buf.length>12&&String.fromCharCode(buf[8],buf[9],buf[10],buf[11])==='.FIT'){addTrack(RideParse.parseFIT(buf),f.name)&&nt++;continue}
+      if(buf[0]===0xa5&&buf[1]===0xa5&&buf[2]===0xa5&&buf[3]===0xa5){const tr=RideParse.parseRideRec(buf);if(tr&&tr.start>Date.UTC(2020,0,1)){addTrack(tr,f.name)&&nt++}else bad.push(f.name);continue}
+      if(head.includes('AVINOX_LOG')||head.includes('DGS_EB')){bad.push(f.name+' (encrypted bike log)');continue}
+      const txt=new TextDecoder().decode(buf);
+      if(/<gpx[\s>]/i.test(txt.slice(0,2000))){addTrack(RideParse.parseGPX(txt),f.name)&&nt++;continue}
+      if(/<TrainingCenterDatabase/i.test(txt.slice(0,2000))){addTrack(RideParse.parseTCX(txt),f.name)&&nt++;continue}
+      if(txt.includes('"event_id"')){const list=RideParse.parseAvinoxLog(txt);nr+=mergeRides(list);continue}
+      bad.push(f.name);
+    }catch(err){bad.push(f.name)}
+  }
+  relink(); sortRides(); await save(); route();
+  toast([nr?`${nr} new ride${nr>1?'s':''} from the bike log`:'',nt?`${nt} route${nt>1?'s':''} added`:'',bad.length?`Couldn't read: ${bad.join(', ')}`:''].filter(Boolean).join(' · ')||'Nothing new in those files');
+});
+function mergeRides(list){let n=0;const idx=new Map(rides.map((r,i)=>[r.id,i]));for(const r of list){if(idx.has(r.id)){const o=rides[idx.get(r.id)];rides[idx.get(r.id)]={...r,trackId:o.trackId,name:o.name}}else{rides.push(r);n++}}return n}
+function addTrack(tr,fname){
+  if(!tr||tr.pts.length<2)return false;
+  tr=RideParse.downsample(tr,tr.summary?1500:4000);
+  const id=(tr.summary?'rr-':'tr-')+(tr.start||Date.now())+'-'+tr.pts.length;
+  tr.id=id; tr.file=fname; tracks[id]=tr; standalone(tr);
+  return true;
+}
+function standalone(tr){
+  const id=tr.id; if(rides.some(r=>r.trackId===id||r.id===id))return;
+  // a ride entry built from the track itself; relink hands the track to a matching bike-log ride instead
+  const s=tr.start||Date.now(), e=tr.end||s, last=tr.pts[tr.pts.length-1], S=tr.summary;
+  const r={id,src:'track',start:s,end:e,trackId:id,distKm:(last.dist||0)/1000,moving:(e-s)/1000,elapsed:(e-s)/1000,name:'',climbM:climbOf(tr)};
+  if(S){const mv=tr.pts.filter(p=>p.kmh>1).length*((e-s)/1000/Math.max(1,tr.pts.length));r.moving=Math.max(mv,1);r.avgKmh=r.distKm/(r.moving/3600);
+    if(S.hrAvg)r.hr={avg:S.hrAvg,max:S.hrMax};const m=S.modeSecs||{};r.modes={eco:m.eco||0,trail:m.trail||0,turbo:(m.turbo||0)+(m.boost||0),auto:m.auto||0};
+    const b=tr.pts.filter(p=>p.batt!=null);if(b.length)r.batt={start:b[0].batt,end:b[b.length-1].batt};r.cad={avg:S.cadPedaling,max:0}}
+  rides.push(r);
+}
+function relink(){
+  const bike=rides.filter(r=>r.src==='bike');
+  for(const id in tracks){
+    const tr=tracks[id]; if(!tr.start)continue;
+    let best=null,bo=0;
+    for(const r of bike){const o=Math.min(r.end,tr.end)-Math.max(r.start,tr.start);if(o>bo){bo=o;best=r}}
+    if(best&&bo>Math.min(best.end-best.start,tr.end-tr.start)*0.3){
+      for(const r of bike)if(r!==best&&r.trackId===id)delete r.trackId;
+      best.trackId=id; rides=rides.filter(r=>!(r.src==='track'&&r.id===id));
+    }
+  }
+}
+
+// ---------- views ----------
+let showShort=false, map=null;
+function route(){
+  const h=location.hash.slice(1);
+  if(map){map.remove();map=null}
+  if(h==='effort'||h.startsWith('effort-'))return effortView(h.slice(7));
+  if(h.startsWith('r-')){const r=rides.find(x=>'r-'+x.id===h);if(r)return rideView(r)}
+  listView();
+}
+window.addEventListener('hashchange',route);
+$('#units').addEventListener('click',()=>{units=units==='mi'?'km':'mi';try{localStorage.setItem('units',units)}catch(e){}$('#units').textContent=units;route()});
+
+function modeBar(r){const t=MODES.reduce((s,[k])=>s+(r.modes?.[k]||0),0);if(!t)return '';return `<div class="stackbar" aria-hidden="true">${MODES.map(([k,,c])=>r.modes[k]?`<div style="width:${r.modes[k]/t*100}%;background:var(${c})"></div>`:'').join('')}</div>`}
+function listView(){
+  document.title='E-bike ride log';
+  const v=$('#view');
+  if(!rides.length){v.innerHTML=`<div class="wrap empty"><h2>No rides yet</h2><p>Tap Import and pick your bike's ride log (the text file of ride records), plus any GPX, FIT or TCX exports from Strava or the Avinox app.</p><label class="btn pri" for="file">Import ride files</label></div>`;return}
+  const shown=rides.filter(r=>showShort||r.src!=='bike'||r.moving>=300);
+  const wk=Date.now()-7*864e5, w=rides.filter(r=>r.start>=wk&&(r.src!=='bike'||r.moving>=60));
+  const sum=k=>w.reduce((s,r)=>s+(r[k]||0),0);
+  let lastDay='', html='';
+  for(const r of shown){
+    const d=dateL(r.start); if(d!==lastDay){html+=`<div class="day">${esc(d)}</div>`;lastDay=d}
+    const tags=[r.trackId?'Route':'',r.hr?.avg?`Heart rate ${f0(r.hr.avg)} avg, ${f0(r.hr.max)} max`:'',r.climbM?`${f0(U.e(r.climbM))} ${U.el()} climb`:'',r.batt?.start!=null&&r.batt?.end!=null?`Battery ${f0(r.batt.start)}→${f0(r.batt.end)}%`:''].filter(Boolean);
+    html+=`<a class="ride" href="#r-${esc(r.id)}"><div><h4>${esc(title(r))}</h4><p>${esc(timeL(r.start))} · ${dur(r.moving||0)} moving${r.avgKmh?` · ${f1(U.s(r.avgKmh))} ${U.sl()}`:''}</p></div><div class="d">${f1(U.d(r.distKm||0))}<small>${U.dl()}</small></div>${modeBar(r)}${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}</a>`;
+  }
+  v.innerHTML=`<div class="wrap"><div class="listhead"><h2>Your rides</h2><a class="btn pri" href="#effort">You vs the motor</a><label class="toggle"><input type="checkbox" id="short" ${showShort?'checked':''}>Show rides under 5 min</label></div>
+  <div class="week">${[['Rides, last 7 days',w.length,''],['Distance',f1(U.d(sum('distKm'))),U.dl()],['Moving time',dur(sum('moving')),''],['Climbing',f0(U.e(sum('climbM'))),U.el()]].map(([l,b,s])=>`<div class="stat"><span>${l}</span><b>${b}${s?`<small>${s}</small>`:''}</b></div>`).join('')}</div>
+  <div class="list">${html}</div></div>`;
+  $('#short').addEventListener('change',e=>{showShort=e.target.checked;listView()});
+}
+
+function stat(l,b,s,em){return `<div class="stat"><span>${l}</span><b>${b}${s?`<small>${s}</small>`:''}</b>${em?`<em>${em}</em>`:''}</div>`}
+function rideView(r){
+  document.title=title(r)+' · Ride log';
+  const tr=r.trackId?tracks[r.trackId]:null;
+  const v=$('#view'); const hasBike=r.src==='bike';
+  const battUsed=r.batt&&r.batt.start!=null&&r.batt.end!=null?r.batt.start-r.batt.end:null;
+  const streams=tr?['kmh','hr','ele','pw','motorW','cad','gear','mode','assist','batt'].filter(k=>k==='mode'?tr.pts.some(p=>p.mode&&p.mode!=='other'):tr.pts.some(p=>p[k]!=null&&p[k]>0)):[];
+  const SL={kmh:'Speed',ele:'Elevation',hr:'Heart rate',pw:'Your power',cad:'Cadence',gear:'Gear',assist:'Assist',motorW:'Motor power',batt:'Battery',mode:'Assist mode'};
+  const S=tr?.summary;
+  const hrAvg=r.hr?.avg||avgOf(tr,'hr'), hrMax=r.hr?.max||maxOf(tr,'hr');
+  let h=`<div class="hero"><div class="wrap">
+    <a class="back" href="#rides">‹ All rides</a>
+    <p class="when">${esc(dateL(r.start))} · ${esc(timeL(r.start))} to ${esc(timeL(r.end))}</p>
+    <h2>${esc(title(r))}</h2>
+    <div class="big">
+      <div><b>${f1(U.d(r.distKm||0))}<small>${U.dl()}</small></b><span>Distance</span></div>
+      <div><b>${dur(r.moving||0)}</b><span>Moving time</span></div>
+      <div><b>${f1(U.s(r.avgKmh||(r.moving?r.distKm/(r.moving/3600):0)))}<small>${U.sl()}</small></b><span>Avg speed</span></div>
+      <div><b>${f0(U.e(r.climbM||climbOf(tr)))}<small>${U.el()}</small></b><span>Climbing</span></div>
+      ${hrAvg?`<div><b>${f0(hrAvg)}<small>bpm</small></b><span>Avg heart rate</span></div><div><b>${f0(hrMax)}<small>bpm</small></b><span>Max heart rate</span></div>`:''}
+    </div></div></div>
+  <div class="wrap">
+    <div class="mapcard"><div id="map"></div>${tr&&tr.pts.some(p=>isFinite(p.lat))?'<div class="legend" id="legend"></div>':`<div class="nomap"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><p>The bike's log has no GPS points. Add this ride's GPX or FIT file (from Strava: ride page, then ⋯, then Export GPX) to draw the route.</p><label class="btn pri" for="file">Add route file</label></div>`}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn pri" id="share" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>Share ride card</button>${tr?`<span class="note" style="align-self:center;margin:0">Route: ${esc(tr.file||'imported file')}</span>`:''}</div>
+    <section><h3>Heart rate</h3>${hrAvg?`<p class="sub">You averaged ${f0(hrAvg)} bpm${hrMax?` and peaked at ${f0(hrMax)} bpm`:''}.</p>
+      <div class="grid">${stat('Average',f0(hrAvg),'bpm')}${hrMax?stat('Max',f0(hrMax),'bpm'):''}</div>
+      <div class="gauge" style="margin-top:14px" aria-hidden="true"><i style="background:var(--turbo);left:${(hrAvg-60)/150*100}%;width:${Math.max(1,(hrMax-hrAvg)/150*100)}%;opacity:.35"></i><b style="left:${(hrAvg-60)/150*100}%;background:var(--turbo)"></b><b style="left:${Math.min(100,(hrMax-60)/150*100)}%;background:var(--turbo)"></b><span style="left:${(hrAvg-60)/150*100}%">avg ${f0(hrAvg)}</span><span style="left:${Math.min(94,(hrMax-60)/150*100)}%">max ${f0(hrMax)}</span></div>
+      ${streams.includes('hr')?'<p class="note">The chart below shows it second by second, with assist mode and elevation.</p>':''}`:'<p class="sub">No heart rate on this ride. The bike only logs it when a heart rate strap or watch is paired, which so far was on your two Dec 15 rides.</p>'}</section>
+    <section><h3>Ride numbers</h3><div class="grid">
+      ${r.cad?.avg||avgOf(tr,'cad')?stat('Cadence, avg',f0(r.cad?.avg||avgOf(tr,'cad')),'rpm',r.cad?.max?`max ${f0(r.cad.max)} rpm`:''):''}
+      ${r.torque?.avg?stat('Your torque, avg',f0(r.torque.avg),'Nm',`max ${f0(r.torque.max)} Nm`):''}
+      ${S?stat('Your power, avg',f0(S.riderAvgW),'W',`peak ${f0(S.riderPeak1)} W`)+stat('Motor power, avg',f0(S.motorAvgW),'W',`peak ${f0(S.motorPeak1)} W`):avgOf(tr,'pw')?stat('Rider power, avg',f0(avgOf(tr,'pw')),'W',`max ${f0(maxOf(tr,'pw'))} W`):''}
+      ${battUsed!=null?stat('Battery used',f0(battUsed),'%',`${f0(r.batt.start)}% → ${f0(r.batt.end)}%`):''}
+      ${r.batt?.tStart!=null?stat('Battery temp',f0(U.t(r.batt.tStart)),U.tl(),`rose to ${f0(U.t(r.batt.tMax??r.batt.tEnd))}${U.tl()}`):''}
+      ${r.elapsed&&r.moving?stat('Elapsed time',dur(r.elapsed),'',`${durL(Math.max(0,r.elapsed-r.moving))} stopped`):''}
+      ${r.boost?.secs?stat('Boost',f0(r.boost.secs),'s',`${f0(r.boost.n100+r.boost.n110)} boosts`):''}
+      ${r.startElevM?stat('Start elevation',f0(U.e(r.startElevM)),U.el()):''}
+      ${r.modeChanges?stat('Mode changes',f0(r.modeChanges),''):''}
+    </div></section>`;
+  if((hasBike&&r.torque?.avg&&r.cad?.avg)||S){const e=effortOf(r);h+=`<section><h3>You vs the motor</h3><p class="sub">${e.measured?`You averaged ${f0(e.riderW)} W and peaked at ${f0(e.S.riderPeak1)} W. The motor averaged ${f0(e.S.motorAvgW)} W.`:`You pedaled about ${f0(e.riderW)} W on average${e.batWh?`, while the battery gave ${f0(e.batWh)} Wh against your ${f0(e.riderWh)} Wh`:''}.`}</p><a class="seglink" href="#effort-${esc(r.id)}">See the full breakdown ›</a></section>`}
+  if(tr&&(streams.includes('hr')||streams.includes('mode')))h+=`<section><h3 id="combot">HR - Assist - Elevation</h3><p class="sub" id="combos"></p>
+    <div class="chips" id="combov" role="group" aria-label="Chart view"><button class="chip" type="button" data-v="hr" aria-pressed="true">HR - Assist - Elevation</button><button class="chip" type="button" data-v="ele" aria-pressed="false">Elevation - Mode - Assist</button></div>
+    <div class="chart"><svg id="combo" role="img" aria-label="Heart rate over the ride with assist mode bands and elevation" style="height:240px"></svg></div><div class="readout" id="comboread"></div>
+    <div class="rows" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));display:grid">${MODES.concat([['boost','Boost','--turbo'],['off','Off','--off']]).filter(([k])=>tr.pts.some(p=>p.mode===k)).map(([k,l,c])=>`<span style="font-size:14px"><i class="dot" style="background:var(${c});${k==='boost'?'opacity:.6':''}"></i>${l}</span>`).join('')}</div></section>`;
+  if(streams.length)h+=`<section><h3>Along the ride</h3><p class="sub">Drag across the chart to see each point on the map.</p>
+    <div class="chips" id="chips">${streams.map((k,i)=>`<button class="chip" type="button" data-k="${k}" aria-pressed="${i===0}">${SL[k]}</button>`).join('')}</div>
+    <div class="chart"><svg id="chart" role="img" aria-label="Ride chart"></svg></div><div class="readout" id="readout"></div></section>`;
+  if(hasBike){
+    const mt=MODES.reduce((s,[k])=>s+(r.modes[k]||0),0);
+    const g=r.gears||[], gmax=Math.max(...g,1), gtot=g.reduce((a,b)=>a+b,0), topG=g.indexOf(Math.max(...g));
+    h+=`<div class="two"><section><h3>Assist modes</h3><p class="sub">${mt?`Mostly ${MODES.slice().sort((a,b)=>(r.modes[b[0]]||0)-(r.modes[a[0]]||0))[0][1]}, with ${f0(r.modeChanges||0)} mode changes.`:'No assist recorded.'}</p>
+      ${modeBar(r)}<div class="rows">${MODES.map(([k,l,c])=>`<div class="row"><span><i class="dot" style="background:var(${c})"></i>${l}</span><div class="bar"><i style="width:${mt?(r.modes[k]||0)/mt*100:0}%;background:var(${c})"></i></div><span class="v">${durL(r.modes[k]||0)}</span></div>`).join('')}</div></section>
+    <section><h3>Time in each gear</h3><p class="sub">${gtot?`Gear ${topG+1} got the most use: ${durL(g[topG])}.`:'No gear data on this ride.'}</p>
+      <div class="gears">${g.map((x,i)=>`<div><small>${x>=60?Math.round(x/60)+'m':x?'<1m':''}</small><i class="${i===topG?'top':''}" style="height:${x/gmax*100}%"></i><b>${i+1}</b></div>`).join('')}</div>
+      <p class="note">Gears are numbered the way the bike reports them.</p></section></div>`;
+    const pw=r.motorPower||[], pt=pw.reduce((a,b)=>a+b,0), tq=r.motorTorque||[], tt=tq.reduce((a,b)=>a+b,0);
+    const PL=['Under 500 W','500–599 W','600–699 W','700–799 W','800–899 W','900 W +'], TL=['Under 50 Nm','50–59 Nm','60–69 Nm','70–79 Nm','80–89 Nm','90–99 Nm','100–109 Nm','110 Nm +'];
+    const dist=(arr,tot,lab,col)=>`<div class="rows">${arr.map((x,i)=>`<div class="row" style="grid-template-columns:7.5em minmax(0,1fr) 3.5em"><span>${lab[i]}</span><div class="bar"><i style="width:${tot?x/tot*100:0}%;background:${col}"></i></div><span class="v">${tot?f0(x/tot*100):0}%</span></div>`).join('')}</div>`;
+    h+=`<div class="two"><section><h3>Motor power</h3><p class="sub">Share of ride time the motor spent at each output.</p>${dist(pw,pt,PL,'var(--acc)')}</section>
+      <section><h3>Motor torque</h3><p class="sub">Share of ride time at each torque level.</p>${dist(tq,tt,TL,'var(--sup)')}</section></div>`;
+    const ef=r.efforts||[];
+    if(ef.length){
+      const span=Math.max(1,r.end-r.start), bigW=Math.max(...ef.map(e=>e.w),1);
+      const top=ef.slice().sort((a,b)=>b.w-a.w).slice(0,8);
+      h+=`<section><h3>Hard efforts</h3><p class="sub">${ef.length} bursts where the bike logged heavy pedaling and motor load. Taller marks mean more motor power.</p>
+        <div class="tl" aria-hidden="true">${ef.map(e=>`<i style="left:${Math.min(100,Math.max(0,(e.t-r.start)/span*100))}%;height:${8+e.w/bigW*30}px"></i>`).join('')}<span style="left:0">${esc(timeL(r.start))}</span><span style="right:0">${esc(timeL(r.end))}</span></div>
+        <div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>Length</th><th>Motor power</th><th>Torque</th><th>Speed</th><th>Climb</th></tr></thead><tbody>
+        ${top.map(e=>`<tr><td>${esc(timeL(e.t))}</td><td>${f0(e.secs)} s</td><td>${f0(e.w)} W</td><td>${f0(e.nm)} Nm</td><td>${f1(U.s(e.kmh))} ${U.sl()}</td><td>${f1(U.e(e.climb))} ${U.el()}</td></tr>`).join('')}</tbody></table></div>
+        ${ef.length>8?`<p class="note">Showing the 8 strongest of ${ef.length}.</p>`:''}</section>`;
+    }
+  }
+  h+=`<section style="padding-bottom:40px"><p class="note">${hasBike?'Bike numbers come from the ride log. ':''}${tr?'Route and along-the-ride charts come from '+esc(tr.file||'the imported file')+'.':''}</p></section></div>`;
+  v.innerHTML=h; scrollTo(0,0);
+  $('#share').addEventListener('click',()=>openShare(r));
+  if(tr&&tr.pts.some(p=>isFinite(p.lat)))drawMap(tr,streams[0]||'kmh');
+  if(streams.length)setupChart(tr,streams.filter(k=>k!=='mode'),SL);
+  if($('#combo'))setupCombo(tr);
+}
+const avgOf=(tr,k)=>{if(!tr)return 0;const a=tr.pts.filter(p=>p[k]>0);return a.length?a.reduce((s,p)=>s+p[k],0)/a.length:0};
+const maxOf=(tr,k)=>tr?tr.pts.reduce((m,p)=>Math.max(m,p[k]||0),0):0;
+const climbOf=tr=>{if(!tr)return 0;let c=0,prev=null;for(const p of tr.pts){if(p.ele==null)continue;if(prev!=null&&p.ele>prev+0.5){c+=p.ele-prev;prev=p.ele}else if(prev==null||p.ele<prev-0.5)prev=p.ele}return c};
+
+// ---------- you vs the motor ----------
+let capWh=(()=>{try{return +localStorage.getItem('capWh')||800}catch(e){return 800}})();
+const TAU60=2*Math.PI/60;
+function effortOf(r){
+  const S=r.trackId&&tracks[r.trackId]?.summary;
+  const riderW=S?S.riderAvgW:(r.torque?.avg||0)*(r.cad?.avg||0)*TAU60;
+  const riderWh=S?S.riderWh:riderW*(r.moving||0)/3600;
+  const used=r.batt&&r.batt.start!=null&&r.batt.end!=null?Math.max(0,r.batt.start-r.batt.end):null;
+  const batWh=used!=null?used/100*capWh:null;
+  const batW=batWh!=null&&r.moving?batWh/(r.moving/3600):null;
+  const peak=(r.efforts||[]).reduce((m,e)=>e.w>(m?.w||0)?e:m,null);
+  const motorWh=S?S.motorWh:null;
+  const share=motorWh?riderWh/(riderWh+motorWh):batWh?riderWh/(riderWh+batWh):null;
+  return {S,riderW,riderWh,used,batWh,batW,peak,share,motorWh,measured:!!S};
+}
+function effortView(id){
+  const pool=rides.filter(r=>r.moving>=300&&((r.trackId&&tracks[r.trackId]?.summary)||(r.src==='bike'&&r.torque?.avg&&r.cad?.avg)));
+  const v=$('#view');
+  if(!pool.length){v.innerHTML=`<div class="wrap empty"><h2>No pedaling data yet</h2><p>Import the bike's ride log to compare your power with the motor's.</p><a class="btn" href="#rides">All rides</a></div>`;return}
+  const r=pool.find(x=>x.id===id)||pool.find(x=>effortOf(x).batWh)||pool[0], e=effortOf(r);
+  document.title='You vs the motor · Ride log';
+  const mult=e.motorWh&&e.riderWh?e.motorWh/e.riderWh:e.batWh&&e.riderWh?e.batWh/e.riderWh:null;
+  const head=e.measured?`You put out ${f0(e.riderW)} W on average and hit ${f0(e.S.riderPeak1)} W at your peak`:mult?`The battery put in ${f1(mult)}× your pedaling energy`:`You pedaled about ${f0(e.riderW)} W on average`;
+  const cadMax=Math.max(140,r.cad?.max||0);
+  const others=pool.slice(0,14);
+  const mx=Math.max(...others.map(x=>{const q=effortOf(x);return q.riderWh+(q.motorWh??q.batWh??0)}),1);
+  let h=`<div class="hero eff"><div class="wrap">
+    <a class="back" href="#r-${esc(r.id)}">‹ Back to ride</a>
+    <p class="when"><label for="pick" style="position:absolute;left:-9999px">Ride</label><select id="pick">${pool.map(x=>`<option value="${esc(x.id)}" ${x===r?'selected':''}>${esc(dateL(x.start))} · ${esc(timeL(x.start))} · ${f1(U.d(x.distKm))} ${U.dl()}</option>`).join('')}</select></p>
+    <h2>${esc(head)}</h2>
+    ${e.batWh?`<div class="vs" role="img" aria-label="Your share ${f0(e.share*100)} percent"><div class="me" style="width:${e.share*100}%"></div><div class="mo" style="flex:1"></div></div><p class="when" style="display:flex;justify-content:space-between"><span>You ${f0(e.share*100)}%</span><span>${e.measured?'Motor':'Battery'} ${f0(100-e.share*100)}%</span></p>`:''}
+    <div class="big" style="margin-top:14px">
+      <div><b>${f0(e.riderW)}<small>W</small></b><span>Your avg power</span></div>
+      ${e.measured?`<div><b>${f0(e.S.riderPeak1)}<small>W</small></b><span>Your peak watts</span></div><div><b>${f0(e.S.motorAvgW)}<small>W</small></b><span>Motor avg power</span></div><div><b>${f0(e.S.motorPeak1)}<small>W</small></b><span>Motor peak watts</span></div>`:`
+      <div><b>${f0(e.riderWh)}<small>Wh</small></b><span>Your energy</span></div>
+      <div><b>${e.batWh!=null?f0(e.batWh):'–'}<small>Wh</small></b><span>Battery energy</span></div>
+      <div><b>${e.peak?f0(e.peak.w):'–'}<small>W</small></b><span>Motor's peak effort</span></div>`}
+      ${r.hr?.avg?`<div><b>${f0(r.hr.avg)}<small>bpm</small></b><span>Avg heart rate</span></div><div><b>${f0(r.hr.max)}<small>bpm</small></b><span>Max heart rate</span></div>`:''}
+    </div></div></div>
+  <div class="wrap">
+  <div class="two"><section><h3>Your pedaling</h3><p class="sub">Cadence is how fast you turned the cranks. Torque is how hard you pushed.</p>
+    ${e.measured?`<div class="rows">${[['1 second',e.S.riderPeak1],['5 seconds',e.S.riderPeak5],['1 minute',e.S.riderPeak60],['5 minutes',e.S.riderPeak300]].map(([l,w])=>`<div class="row" style="grid-template-columns:6em minmax(0,1fr) 4.5em"><span>${l}</span><div class="bar"><i style="width:${w/e.S.riderPeak1*100}%;background:var(--ink)"></i></div><span class="v">${f0(w)} W</span></div>`).join('')}</div><p class="note">Your best average power over each length of time.</p>`:''}
+    <div class="grid" style="margin-top:12px">${stat(e.measured?'Cadence while pedaling':'Cadence, avg',f0(e.measured?e.S.cadPedaling:r.cad?.avg||0),'rpm',r.cad?.max?`max ${f0(r.cad.max)} rpm`:'')}${r.torque?.avg?stat('Pedal torque, avg',f0(r.torque.avg),'Nm',`max ${f0(r.torque.max)} Nm`):''}${e.measured?stat('Time pedaling',durL(e.S.pedalingSecs),''):''}</div>
+    ${r.cad?.avg?`<p class="note" style="margin-top:16px">Cadence, 0 to ${cadMax} rpm: average and top</p>
+    <div class="gauge"><i style="width:${r.cad.avg/cadMax*100}%"></i><b style="left:${r.cad.max/cadMax*100}%"></b><span style="left:${r.cad.avg/cadMax*100}%">avg ${f0(r.cad.avg)}</span><span style="left:${Math.min(94,r.cad.max/cadMax*100)}%">max ${f0(r.cad.max)}</span></div>`:''}
+    
+  </section>
+  <section><h3>The motor's side</h3><p class="sub">${e.measured?`The motor put ${f0(e.motorWh)} Wh into the drivetrain against your ${f0(e.riderWh)} Wh. `:''}${e.batWh!=null?`It used ${f0(e.used)}% of the ${capWh} Wh battery (${f0(e.batWh)} Wh).`:'This ride has no battery reading.'}</p>
+    <div class="seg" role="group" aria-label="Battery size">${[600,800].map(c=>`<button class="chip" type="button" data-cap="${c}" aria-pressed="${c===capWh}">${c} Wh battery</button>`).join('')}</div>
+    ${e.measured?`<div class="grid">${stat('Motor peak, 5 seconds',f0(e.S.motorPeak5),'W')}${stat('Motor peak, 1 second',f0(e.S.motorPeak1),'W')}</div>`:e.peak?`<div class="grid">${stat("Motor's hardest effort",f0(e.peak.w),'W',`${f0(e.peak.secs)} s at ${esc(timeL(e.peak.t))}, ${f0(e.peak.nm)} Nm`)}${stat('Hard efforts',f0(r.efforts.length),'',`bursts the bike flagged as hard riding`)}</div>`:'<p class="note">No hard efforts logged on this ride.</p>'}
+    ${r.modes?`<p class="note" style="margin-top:14px">Assist: ${MODES.filter(([k])=>r.modes[k]>=60).map(([k,l])=>`${l} ${durL(r.modes[k])}`).join(', ')}</p>`:''}
+  </section></div>
+  <section><h3>Ride by ride</h3><p class="sub">Your pedaling energy in black, the motor's in orange.</p>
+    <div class="cmp">${others.map(x=>{const q=effortOf(x);const o=q.motorWh??q.batWh??0;return `<a href="#effort-${esc(x.id)}">${esc(new Date(x.start).toLocaleDateString(undefined,{month:'short',day:'numeric'}))} ${esc(timeL(x.start))}</a><div class="b"><i style="width:${q.riderWh/mx*100}%;background:var(--ink)"></i><i style="width:${o/mx*100}%;background:var(--acc)"></i></div><span class="v">${q.share!=null?f0(q.share*100)+'% you':f0(q.riderWh)+' Wh'}</span>`}).join('')}</div>
+  </section>
+  <section style="padding-bottom:40px"><h3>How these numbers are worked out</h3>
+    <p class="note" style="font-size:15px">${e.measured?'This ride uses the bike\'s second-by-second record: your watts and the motor\'s watts as the bike measured them. Peaks are the best average over each window. ':''}For rides without that record: the bike logs your average pedal torque and cadence, not your watts. Power is torque × cadence × 2π ÷ 60, so your average is an estimate from those two averages. It probably reads a little low, because you push hardest when you pedal fastest. Battery energy is the battery percentage used × the battery size you pick, and some of that is lost as heat before it reaches the wheel. The motor's peak effort is the highest average motor power the bike logged during a burst of hard riding. The log doesn't record your own single-second peak watts. A FIT file from a power meter or the Avinox app would add that.</p></section>
+  </div>`;
+  v.innerHTML=h; scrollTo(0,0);
+  $('#pick').addEventListener('change',ev=>{location.hash='effort-'+ev.target.value});
+  document.querySelectorAll('[data-cap]').forEach(b=>b.addEventListener('click',()=>{capWh=+b.dataset.cap;try{localStorage.setItem('capWh',capWh)}catch(e){}effortView(r.id)}));
+}
+
+// ---------- map ----------
+let marker=null, mapLayer=null;
+const RAMP=['#2b83ba','#5fb8a8','#abdda4','#f7d26a','#fdae61','#e8543a'];
+function drawMap(tr,k){
+  if(!window.L){return}
+  map=L.map('map',{zoomControl:true,attributionControl:true});
+  const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const sat=L.layerGroup([L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
+    L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.9}),
+    L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18})]);
+  const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  if(!window.__PWA){street.addTo(map)}else{
+  let base=(()=>{try{return localStorage.getItem('baseMap')||'sat'}catch(e){return 'sat'}})();
+  (base==='street'?street:sat).addTo(map);
+  L.control.layers({'Satellite':sat,'Street':street},null,{position:'topright'}).addTo(map);
+  map.on('baselayerchange',e=>{try{localStorage.setItem('baseMap',e.name==='Street'?'street':'sat')}catch(_){}});}
+  const pts=tr.pts.filter(p=>isFinite(p.lat));
+  map.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[24,24]});
+  colorRoute(tr,k);
+  L.circleMarker([pts[0].lat,pts[0].lon],{radius:7,color:'#fff',weight:3,fillColor:'#14a39a',fillOpacity:1}).addTo(map).bindTooltip('Start');
+  const e=pts[pts.length-1];L.circleMarker([e.lat,e.lon],{radius:7,color:'#fff',weight:3,fillColor:'#15181d',fillOpacity:1}).addTo(map).bindTooltip('Finish');
+  marker=L.circleMarker([pts[0].lat,pts[0].lon],{radius:8,color:'#fff',weight:3,fillColor:'#ff5a1f',fillOpacity:1});
+}
+function colorRoute(tr,k){
+  if(!map)return; if(mapLayer)mapLayer.remove();
+  const pts=tr.pts.filter(p=>isFinite(p.lat)); mapLayer=L.layerGroup().addTo(map);
+  const vals=pts.map(p=>p[k]).filter(x=>x!=null&&x>0).sort((a,b)=>a-b);
+  const lo=vals[Math.floor(vals.length*.05)]??0, hi=vals[Math.floor(vals.length*.95)]??1;
+  L.polyline(pts.map(p=>[p.lat,p.lon]),{color:'#ffffff',weight:9,opacity:.9}).addTo(mapLayer);
+  if(!vals.length){L.polyline(pts.map(p=>[p.lat,p.lon]),{color:'#ff5a1f',weight:5}).addTo(mapLayer);$('#legend')&&($('#legend').style.display='none');return}
+  let seg=[],cur=-1;
+  const bin=v=>v==null?cur:Math.max(0,Math.min(5,Math.floor((v-lo)/((hi-lo)||1)*6)));
+  for(const p of pts){const b=bin(p[k]);if(b!==cur&&seg.length){seg.push([p.lat,p.lon]);L.polyline(seg,{color:RAMP[Math.max(cur,0)],weight:5}).addTo(mapLayer);seg=[]}cur=b;seg.push([p.lat,p.lon])}
+  if(seg.length>1)L.polyline(seg,{color:RAMP[Math.max(cur,0)],weight:5}).addTo(mapLayer);
+  const lg=$('#legend'); if(lg){const f=fmtK(k);lg.style.display='flex';lg.innerHTML=`<span>${esc(f.v(lo))}</span><i style="background:linear-gradient(90deg,${RAMP.join(',')})"></i><span>${esc(f.v(hi))} ${esc(f.u)}</span>`}
+}
+function fmtK(k){return ({kmh:{v:x=>f0(U.s(x)),u:U.sl()},ele:{v:x=>f0(U.e(x)),u:U.el()},hr:{v:f0,u:'bpm'},pw:{v:f0,u:'W'},cad:{v:f0,u:'rpm'},gear:{v:f0,u:''},assist:{v:f0,u:''},motorW:{v:f0,u:'W'},batt:{v:f0,u:'%'}})[k]||{v:f0,u:''}}
+
+// ---------- heart rate + mode + elevation ----------
+const MODECOL={eco:'--eco',trail:'--trail',turbo:'--turbo',auto:'--auto',boost:'--turbo',off:'--off',walk:'--off',other:'--off'};
+function setupCombo(tr){
+  const svg=$('#combo'), pts=tr.pts.filter(p=>p.t), t0=pts[0].t, T=(pts[pts.length-1].t-t0)/1000||1;
+  const hasHr=pts.some(p=>p.hr), hasEle=pts.some(p=>p.ele!=null), hasMW=pts.some(p=>p.motorW>0);
+  let view=(()=>{try{return localStorage.getItem('comboView')||'hr'}catch(e){return 'hr'}})(); if(!hasHr)view='ele';
+  const SUB={hr:'Red line is your heart rate. Colored bands behind it are the assist mode, and the grey hill is elevation. Drag across to read any moment.',
+    ele:'The dark line and shading are elevation. Colored bands are the assist mode, and the orange line is how many watts the motor was adding. Drag across to read any moment.'};
+  function setView(v){view=v;try{localStorage.setItem('comboView',v)}catch(e){}$('#combot').textContent=v==='hr'?'HR - Assist - Elevation':'Elevation - Mode - Assist';$('#combos').textContent=SUB[v];document.querySelectorAll('#combov .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.v===v));draw()}
+  $('#combov').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setView(b.dataset.v)});
+  function draw(){if(view==='ele')return drawEle();
+    const W=svg.clientWidth||600,H=240,pl=36,pr=40,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb;
+    const X=p=>pl+(p.t-t0)/1000/T*iw;
+    // mode bands
+    let bands='',cur=null,x0=pl;
+    pts.forEach((p,i)=>{const m=p.mode||'other';if(m!==cur||i===pts.length-1){if(cur!=null){const x1=X(p);bands+=`<rect x="${x0.toFixed(1)}" y="${pt}" width="${Math.max(.5,x1-x0).toFixed(1)}" height="${ih}" fill="var(${MODECOL[cur]})" opacity="${cur==='off'||cur==='walk'?.12:cur==='boost'?.45:.22}"/>`}cur=m;x0=X(p)}});
+    let ele='',ey=null;
+    if(hasEle){const es=pts.filter(p=>p.ele!=null).map(p=>U.e(p.ele));const lo=Math.min(...es),hi=Math.max(...es)||lo+1;ey=v=>pt+ih-(v-lo)/((hi-lo)||1)*ih*0.55;
+      ele=`<path d="M${pl},${pt+ih}`+pts.filter(p=>p.ele!=null).map(p=>`L${X(p).toFixed(1)},${ey(U.e(p.ele)).toFixed(1)}`).join('')+`L${pl+iw},${pt+ih}Z" fill="var(--soft)" opacity=".28"/><text x="${W-4}" y="${pt+ih-4}" text-anchor="end" font-size="12" fill="var(--soft)">${f0(hi-lo)} ${U.el()} range</text>`}
+    let line='',ticks='';
+    if(hasHr){const hs=pts.filter(p=>p.hr).map(p=>p.hr);const lo=Math.floor((Math.min(...hs)-5)/10)*10,hi=Math.ceil((Math.max(...hs)+5)/10)*10;const hy=v=>pt+(1-(v-lo)/(hi-lo))*ih;
+      let d='',on=false;for(const p of pts){if(p.hr){d+=(on?'L':'M')+X(p).toFixed(1)+','+hy(p.hr).toFixed(1);on=true}else on=false}
+      line=`<path d="${d}" fill="none" stroke="var(--turbo)" stroke-width="2"/>`;
+      for(let v=lo;v<=hi;v+=Math.max(10,Math.round((hi-lo)/4/10)*10))ticks+=`<line x1="${pl}" x2="${pl+iw}" y1="${hy(v)}" y2="${hy(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${hy(v)+4}" text-anchor="end" font-size="12" fill="var(--soft)">${v}</text>`;
+      ticks+=`<text x="${pl+4}" y="${pt+12}" font-size="12" fill="var(--soft)">bpm</text>`}
+    const qs=W<520?[0,.5,1]:[0,.25,.5,.75,1];const tl=qs.map((q,i)=>`<text x="${pl+q*iw}" y="${H-6}" text-anchor="${i===0?'start':i===qs.length-1?'end':'middle'}" font-size="12" fill="var(--soft)">${esc(timeL(t0+q*T*1000))}</text>`).join('');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.innerHTML=bands+ele+ticks+line+tl+`<line id="ccur" y1="${pt}" y2="${pt+ih}" stroke="var(--ink)" opacity="0"/>`;
+    svg._m={W,pl,iw};
+  }
+  function drawEle(){
+    const W=svg.clientWidth||600,H=240,pl=40,pr=40,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb;
+    const X=p=>pl+(p.t-t0)/1000/T*iw;
+    let bands='',cur=null,x0=pl;
+    pts.forEach((p,i)=>{const m=p.mode||'other';if(m!==cur||i===pts.length-1){if(cur!=null){const x1=X(p);bands+=`<rect x="${x0.toFixed(1)}" y="${pt}" width="${Math.max(.5,x1-x0).toFixed(1)}" height="${ih}" fill="var(${MODECOL[cur]})" opacity="${cur==='off'||cur==='walk'?.12:cur==='boost'?.45:.22}"/>`}cur=m;x0=X(p)}});
+    let ele='',ticks='',mw='';
+    if(hasEle){const E=pts.filter(p=>p.ele!=null);const es=E.map(p=>U.e(p.ele));let lo=Math.min(...es),hi=Math.max(...es);const st=U.el()==='ft'?50:20;lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st||lo+st;const ey=v=>pt+(1-(v-lo)/(hi-lo))*ih;
+      const d=E.map((p,i)=>`${i?'L':'M'}${X(p).toFixed(1)},${ey(U.e(p.ele)).toFixed(1)}`).join('');
+      ele=`<path d="${d}L${X(E[E.length-1])},${pt+ih}L${X(E[0])},${pt+ih}Z" fill="var(--soft)" opacity=".3"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+      const step=Math.max(st,Math.ceil((hi-lo)/4/st)*st);for(let v=lo;v<=hi;v+=step)ticks+=`<line x1="${pl}" x2="${pl+iw}" y1="${ey(v)}" y2="${ey(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${ey(v)+4}" text-anchor="end" font-size="12" fill="var(--soft)">${f0(v)}</text>`;
+      ticks+=`<text x="${pl+4}" y="${pt+12}" font-size="12" fill="var(--soft)">${U.el()}</text>`}
+    if(hasMW){const mx=Math.max(...pts.map(p=>p.motorW||0));const top=Math.ceil(mx/250)*250||250;const my=v=>pt+(1-v/top)*ih;
+      // light smoothing so the line reads at phone width
+      const sm=pts.map((p,i)=>{let a=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(pts.length-1,i+2);j++){a+=pts[j].motorW||0;n++}return a/n});
+      mw=`<path d="${pts.map((p,i)=>`${i?'L':'M'}${X(p).toFixed(1)},${my(sm[i]).toFixed(1)}`).join('')}" fill="none" stroke="var(--acc)" stroke-width="1.6"/>`;
+      for(const v of [0,top/2,top])ticks+=`<text x="${pl+iw+4}" y="${my(v)+4}" font-size="12" fill="var(--acc)">${f0(v)}</text>`;
+      ticks+=`<text x="${pl+iw+4}" y="${pt+ih-14}" font-size="12" fill="var(--acc)">W</text>`}
+    const qs=W<520?[0,.5,1]:[0,.25,.5,.75,1];const tl=qs.map((q,i)=>`<text x="${pl+q*iw}" y="${H-6}" text-anchor="${i===0?'start':i===qs.length-1?'end':'middle'}" font-size="12" fill="var(--soft)">${esc(timeL(t0+q*T*1000))}</text>`).join('');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.innerHTML=bands+ticks+ele+mw+tl+`<line id="ccur" y1="${pt}" y2="${pt+ih}" stroke="var(--ink)" opacity="0"/>`;
+    svg._m={W,pl,iw};
+  }
+  function pick(ev){const m=svg._m;if(!m)return;const r=svg.getBoundingClientRect();const x=(ev.clientX-r.left)/r.width*m.W;const tt=t0+Math.max(0,Math.min(1,(x-m.pl)/m.iw))*T*1000;
+    let lo=0,hi=pts.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(pts[mid].t<tt)lo=mid+1;else hi=mid}const p=pts[lo];
+    const c=svg.querySelector('#ccur');const cx=m.pl+(p.t-t0)/1000/T*m.iw;c.setAttribute('x1',cx);c.setAttribute('x2',cx);c.setAttribute('opacity','.6');
+    const ml={eco:'Eco',trail:'Trail',turbo:'Turbo',auto:'Auto',boost:'Boost',off:'Off',walk:'Walk'}[p.mode]||'';
+    $('#comboread').innerHTML=[`<span>${esc(timeL(p.t))}</span>`,p.hr?`<span>Heart rate <b>${f0(p.hr)}</b> bpm</span>`:'',ml?`<span>Mode <b>${ml}</b></span>`:'',p.ele!=null?`<span>Elevation <b>${f0(U.e(p.ele))}</b> ${U.el()}</span>`:'',p.kmh!=null?`<span>Speed <b>${f1(U.s(p.kmh))}</b> ${U.sl()}</span>`:'',p.pw!=null?`<span>You <b>${f0(p.pw)}</b> W</span>`:'',p.motorW!=null?`<span>Motor <b>${f0(p.motorW)}</b> W</span>`:'',p.gear?`<span>Gear <b>${p.gear}</b></span>`:''].join('');
+    if(map&&marker&&isFinite(p.lat)){marker.setLatLng([p.lat,p.lon]);if(!map.hasLayer(marker))marker.addTo(map)}}
+  svg.addEventListener('pointermove',pick);svg.addEventListener('pointerdown',pick);
+  setView(view);
+  const comboRO=new ResizeObserver(draw);comboRO.observe(svg);
+}
+
+// ---------- chart ----------
+function setupChart(tr,streams,SL){
+  let k=streams[0]; const svg=$('#chart');
+  const pts=tr.pts.filter(p=>p.t); const t0=pts[0]?.t||0;
+  const xs=p=>p.t?(p.t-t0)/1000:p.dist;
+  function draw(){
+    const W=svg.clientWidth||600,H=200,pl=40,pb=24,pt=10, f=fmtK(k);
+    const a=pts.filter(p=>p[k]!=null); if(!a.length){svg.innerHTML='';return}
+    const conv=x=>k==='kmh'?U.s(x):k==='ele'?U.e(x):x;
+    const ys=a.map(p=>conv(p[k])); let lo=Math.min(...ys),hi=Math.max(...ys); if(k!=='ele')lo=Math.min(lo,0); if(hi===lo)hi=lo+1;
+    const X0=xs(a[0]),X1=xs(a[a.length-1])||1;
+    const sx=x=>pl+(x-X0)/((X1-X0)||1)*(W-pl-8), sy=y=>pt+(1-(y-lo)/(hi-lo))*(H-pt-pb);
+    const step=Math.max(1,Math.floor(a.length/W*1.5)); let d='';
+    for(let i=0;i<a.length;i+=step)d+=(i?'L':'M')+sx(xs(a[i])).toFixed(1)+','+sy(conv(a[i][k])).toFixed(1);
+    const area=d+`L${sx(xs(a[a.length-1]))},${H-pb}L${sx(X0)},${H-pb}Z`;
+    const ticks=[lo,(lo+hi)/2,hi];
+    const tt=[0,.25,.5,.75,1].map(q=>X0+q*(X1-X0));
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.innerHTML=`${ticks.map(y=>`<line x1="${pl}" x2="${W-8}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--line)"/><text x="${pl-6}" y="${sy(y)+4}" text-anchor="end" font-size="12" fill="var(--soft)">${f0(y)}</text>`).join('')}
+      ${tt.map((x,i)=>`<text x="${sx(x)}" y="${H-6}" text-anchor="${i===0?'start':i===4?'end':'middle'}" font-size="12" fill="var(--soft)">${pts[0].t?Math.floor(x/3600)+':'+String(Math.floor(x%3600/60)).padStart(2,'0'):''}</text>`).join('')}
+      <path d="${area}" fill="var(--acc)" opacity=".14"/><path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2"/>
+      <line id="cur" y1="${pt}" y2="${H-pb}" stroke="var(--ink)" stroke-width="1" opacity="0"/>`;
+    svg._m={sx,X0,X1,pl,W,a};
+  }
+  function pick(ev){
+    const m=svg._m; if(!m)return; const r=svg.getBoundingClientRect(); const x=(ev.clientX-r.left)/r.width*m.W;
+    const X=m.X0+(x-m.pl)/(m.W-m.pl-8)*(m.X1-m.X0);
+    let lo=0,hi=m.a.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(xs(m.a[mid])<X)lo=mid+1;else hi=mid}
+    const p=m.a[lo]; const c=svg.querySelector('#cur'); c.setAttribute('x1',m.sx(xs(p)));c.setAttribute('x2',m.sx(xs(p)));c.setAttribute('opacity','.6');
+    const bits=[`<span>${p.t?dur((p.t-t0)/1000):''}</span>`,p.dist!=null?`<span><b>${f1(U.d(p.dist/1000))}</b> ${U.dl()}</span>`:''];
+    for(const s of streams){if(p[s]!=null){const f=fmtK(s);bits.push(`<span>${SL[s]} <b>${esc(f.v(p[s]))}</b> ${esc(f.u)}</span>`)}}
+    $('#readout').innerHTML=bits.join('');
+    if(map&&marker&&isFinite(p.lat)){marker.setLatLng([p.lat,p.lon]);if(!map.hasLayer(marker))marker.addTo(map)}
+  }
+  svg.addEventListener('pointermove',pick); svg.addEventListener('pointerdown',pick);
+  $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;k=b.dataset.k;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));draw();colorRoute(tr,k)});
+  const chartRO=new ResizeObserver(draw); chartRO.observe(svg);
+}
+
+// ---------- share card ----------
+let shareBlob=null, shareRide=null, cardKind='route';
+async function openShare(r){
+  shareRide=r; const tr=r.trackId&&tracks[r.trackId];
+  cardKind=tr?'route':'bike';
+  const kinds=[tr?['route','Route']:null,r.src==='bike'?['bike','Gears and modes']:null].filter(Boolean);
+  $('#cardkind').innerHTML=kinds.length>1?kinds.map(([k,l])=>`<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cardKind}">${l}</button>`).join(''):'';
+  $('#sheet').classList.add('on');
+  $('#shgo').style.display=(navigator.canShare&&window.isSecureContext)?'':'none';
+  await renderCard();
+}
+$('#cardkind').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cardKind=b.dataset.k;document.querySelectorAll('#cardkind .chip').forEach(c=>c.setAttribute('aria-pressed',c===b));renderCard()});
+$('#shclose').addEventListener('click',()=>$('#sheet').classList.remove('on'));
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').classList.remove('on')});
+async function renderCard(){
+  try{await Promise.all([document.fonts.load('700 80px "Barlow Condensed"'),document.fonts.load('600 40px "Barlow Condensed"'),document.fonts.load('500 30px Inter')])}catch(e){}
+  const r=shareRide, tr=r.trackId&&tracks[r.trackId];
+  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const HD='"Barlow Condensed", "Arial Narrow", sans-serif', TX='Inter, system-ui, sans-serif';
+  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+  x.fillStyle='#ff5a1f';x.fillRect(0,0,W,400);
+  x.fillStyle='#fff';x.font=`500 34px ${TX}`;x.fillText(`${dateL(r.start)} · ${timeL(r.start)}`,64,92);
+  x.font=`700 88px ${HD}`;fitText(x,title(r),64,184,W-128);
+  const big=[[f1(U.d(r.distKm||0)),U.dl(),'Distance'],[dur(r.moving||0),'','Moving time'],[f0(U.e(r.climbM||climbOf(tr))),U.el(),'Climbing']];
+  big.forEach(([v,u,l],i)=>{const X=64+i*320;x.font=`600 96px ${HD}`;x.fillText(v,X,316);const w=x.measureText(v).width;x.font=`500 40px ${HD}`;x.fillText(u,X+w+8,316);x.font=`500 26px ${TX}`;x.fillText(l,X,358)});
+  const boxY=440,boxH=520;
+  if(cardKind==='route'&&tr){
+    x.fillStyle='#f1f3f5';roundRect(x,64,boxY,W-128,boxH,28);x.fill();
+    const pts=tr.pts.filter(p=>isFinite(p.lat)); const mlat=pts.reduce((s,p)=>s+p.lat,0)/pts.length, kx=Math.cos(mlat*Math.PI/180);
+    const P=pts.map(p=>[p.lon*kx,-p.lat]); const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);
+    const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+    const s=Math.min((W-128-120)/((maxx-minx)||1e-9),(boxH-120)/((maxy-miny)||1e-9));
+    const ox=64+(W-128-(maxx-minx)*s)/2, oy=boxY+(boxH-(maxy-miny)*s)/2;
+    const pp=P.map(([a,b])=>[ox+(a-minx)*s,oy+(b-miny)*s]);
+    x.lineJoin='round';x.lineCap='round';
+    x.strokeStyle='#ffffff';x.lineWidth=22;path(x,pp);x.stroke();
+    x.strokeStyle='#ff5a1f';x.lineWidth=11;path(x,pp);x.stroke();
+    dot(x,pp[0],'#14a39a');dot(x,pp[pp.length-1],'#15181d');
+  }else if(r.src==='bike'){
+    x.fillStyle='#f1f3f5';roundRect(x,64,boxY,W-128,boxH,28);x.fill();
+    x.fillStyle='#15181d';x.font=`600 44px ${HD}`;x.fillText('Time in each gear',104,boxY+72);
+    const g=r.gears,gm=Math.max(...g,1),top=g.indexOf(Math.max(...g)),bw=(W-128-80)/12;
+    g.forEach((v,i)=>{const h=v/gm*300,X=104+i*bw;x.fillStyle=i===top?'#ff5a1f':'#0f6f7c';roundRect(x,X+6,boxY+430-h,bw-12,Math.max(h,3),8);x.fill();x.fillStyle='#5d6470';x.font=`500 26px ${TX}`;x.textAlign='center';x.fillText(String(i+1),X+bw/2,boxY+470);x.textAlign='left'});
+  }
+  // stats row
+  const hrA=r.hr?.avg||avgOf(tr,'hr'), hrM=r.hr?.max||maxOf(tr,'hr'), bu=r.batt&&r.batt.start!=null&&r.batt.end!=null?r.batt.start-r.batt.end:null;
+  const st=[[f1(U.s(r.avgKmh||(r.moving?r.distKm/(r.moving/3600):0))),U.sl(),'Avg speed'],hrA?[f0(hrA),'bpm',`Avg heart rate${hrM?' · max '+f0(hrM):''}`]:null,bu!=null?[f0(bu),'%','Battery used']:(r.cad?.avg?[f0(r.cad.avg),'rpm','Avg cadence']:null)].filter(Boolean);
+  st.forEach(([v,u,l],i)=>{const X=64+i*330,Y=1062;x.fillStyle='#15181d';x.font=`600 72px ${HD}`;x.fillText(v,X,Y);const w=x.measureText(v).width;x.font=`500 34px ${HD}`;x.fillStyle='#5d6470';x.fillText(u,X+w+6,Y);x.font=`500 24px ${TX}`;x.fillText(l,X,Y+40)});
+  // mode bar
+  const mt=r.modes?MODES.reduce((s,[k])=>s+(r.modes[k]||0),0):0;
+  if(mt){let X=64;const Y=1170,BW=W-128;MODES.forEach(([k,l,cv])=>{const w=(r.modes[k]||0)/mt*BW;if(!w)return;x.fillStyle=cssv(cv);x.fillRect(X,Y,w,30);X+=w});
+    x.font=`500 24px ${TX}`;let lx=64;MODES.forEach(([k,l,cv])=>{if((r.modes[k]||0)/mt<.01)return;const t=`${l} ${Math.round(r.modes[k]/mt*100)}%`;x.fillStyle=cssv(cv);x.beginPath();x.arc(lx+10,1240,10,0,7);x.fill();x.fillStyle='#15181d';x.fillText(t,lx+28,1249);lx+=x.measureText(t).width+64});}
+  x.fillStyle='#9aa1ab';x.font=`500 22px ${TX}`;x.fillText('E-bike ride log',64,H-40);
+  shareBlob=await new Promise(res=>c.toBlob(res,'image/png'));
+  const im=$('#shimg'); if(im._u)URL.revokeObjectURL(im._u); im._u=URL.createObjectURL(shareBlob); im.src=im._u;
+}
+function fitText(x,t,X,Y,maxW){let s=88;while(s>40&&x.measureText(t).width>maxW){s-=4;x.font=x.font.replace(/\d+px/,s+'px')}x.fillText(t,X,Y)}
+function roundRect(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
+function path(x,pp){x.beginPath();pp.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b))}
+function dot(x,[a,b],c){x.fillStyle='#fff';x.beginPath();x.arc(a,b,20,0,7);x.fill();x.fillStyle=c;x.beginPath();x.arc(a,b,13,0,7);x.fill()}
+const fname=()=>`ride-${new Date(shareRide.start).toLocaleDateString('en-CA')}.png`;
+$('#shgo').addEventListener('click',async()=>{
+  if(!shareBlob)return; const file=new File([shareBlob],fname(),{type:'image/png'});
+  try{if(navigator.canShare({files:[file]}))await navigator.share({files:[file],title:title(shareRide)});else toast('Sharing images is not supported here. Use Save image.')}
+  catch(e){if(e.name!=='AbortError')toast('Sharing was blocked here. Use Save image, or press and hold the picture.')}
+});
+$('#shsave').addEventListener('click',async()=>{
+  if(!shareBlob)return;
+  const dl=window.claude?.use?await window.claude.use('downloads').catch(()=>null):null;
+  if(dl){try{await dl.save({filename:fname(),data:shareBlob});toast('Image saved')}catch(e){toast(e&&e.code==='declined'?'Not saved':'Saving is not available here. Press and hold the picture instead.')}return}
+  const a=document.createElement('a');a.href=$('#shimg').src;a.download=fname();document.body.appendChild(a);a.click();a.remove();
+});
+
+$('#units').textContent=units;
+load().then(()=>{relink();route()});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
